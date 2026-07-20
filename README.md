@@ -36,6 +36,39 @@ Start a **new** Claude Code / Codex session and the routing is active. Invoke ex
 
 **Claude apps (claude.ai / desktop):** zip this folder and upload it under **Settings → Capabilities → Skills**. Delegation degrades gracefully there (the rubric drives how deeply the model thinks instead).
 
+## Always-on routing (recommended)
+
+You don't need to type `/model-router` for every task:
+
+- **Once per chat is enough** — skill instructions stay in context for the rest of that conversation, so a single explicit or implicit trigger keeps routing active for all subsequent requests in the chat.
+- **Zero-invocation (always on)** — add one line to your agent's global instructions so every new session routes automatically:
+
+  `~/.claude/CLAUDE.md` (Claude Code):
+
+  ```markdown
+  - Before starting any implementation/fix/debugging task, classify its difficulty (T0–T3) with the model-router skill and delegate to the matching tier agent (route-lite / route-std / route-deep). An explicit model choice from the user always wins.
+  ```
+
+  `~/.codex/AGENTS.md` (Codex):
+
+  ```markdown
+  - Before starting any implementation/fix/debugging task, classify its difficulty (T0–T3) using the model-router skill (~/.agents/skills/model-router/SKILL.md) and route accordingly: switch tiers via /model or delegate with `codex exec --profile lite|std|deep`. An explicit model choice from the user always wins.
+  ```
+
+Without these lines, the skill still triggers implicitly when the agent matches a task against the skill's description — the global instruction just makes it deterministic.
+
+## Billing: what runs on what
+
+**Your existing subscriptions do the heavy lifting; OpenRouter is optional and only for third-party consultations.**
+
+| What | Runs on | Billed to |
+|---|---|---|
+| Claude Code tier agents (route-lite/std/deep) | Anthropic models via your Claude Code login | Your Claude subscription (or API key) — same as normal usage, just cheaper tiers |
+| Codex tier profiles (lite/std/deep) | OpenAI models via your Codex login | Your ChatGPT subscription (or API key) — same as normal usage |
+| Cross-model consultation (`scripts/consult.mjs`) | Kimi / Qwen / DeepSeek via OpenRouter | Your OpenRouter credits (BYOK, optional) |
+
+Routing to cheaper tiers doesn't add a new cost channel — it makes your existing plan quota last longer by not spending top-tier tokens on trivial tasks. If you never set an OpenRouter key, nothing ever leaves your existing providers.
+
 ## BYOK — bring your own OpenRouter key (optional)
 
 Cross-model consultation (asking Kimi / Qwen / DeepSeek for a second opinion on T2/T3 tasks) uses [OpenRouter](https://openrouter.ai). **This repo ships no keys and never will.** Each user supplies their own:
@@ -77,6 +110,8 @@ install/codex/            # Codex tier profiles (lite / std / deep)
 タスクの難易度(T0〜T3)を AI エージェント自身が判定し、最適なモデル+推論レベルへ自動委譲する Agent Skills 標準のスキルです。typo 修正は Haiku、難解なデバッグは Opus 級、といったコスト最適化を追加インフラなしで実現します。
 
 - **インストール**: 上記 `git clone` + `install.sh` の2行。新しいセッションから有効になります
+- **常時適用**: `/model-router` は毎回不要です。1チャット内で一度発動すればそのチャット中は有効。さらに `~/.claude/CLAUDE.md` / `~/.codex/AGENTS.md` に1行追加すれば(上記 "Always-on routing" 参照)、全セッションで自動適用されます
+- **課金**: Claude/Codex への振り分けは**各サブスクリプション(月額プラン)の枠を消費**します(通常利用と同じで、安いティアに振るほど枠が長持ちします)。OpenRouter の従量課金が使われるのは Kimi/Qwen 等へのセカンドオピニオン機能だけです
 - **BYOK**: Kimi / Qwen へのセカンドオピニオン機能を使う場合のみ、各自で [OpenRouter](https://openrouter.ai/settings/keys) のキーを取得し `OPENROUTER_API_KEY` 環境変数に設定してください。このリポジトリにキーは一切含まれず、未設定でもその他の機能はすべて動作します(consult.mjs は dry-run になります)
 - **カスタマイズ**: [`references/routing.md`](references/routing.md) の表を編集するだけです
 
