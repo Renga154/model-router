@@ -1,167 +1,142 @@
 # model-router
 
-**日本語版はこちら → [README.ja.md](README.ja.md)**
+日本語版 → [README.ja.md](README.ja.md)
 
-**Automatically use cheap models for easy tasks and powerful models for hard ones.**
+Routes coding tasks to different models based on difficulty. A skill for Claude Code, Codex, and other tools that support the Agent Skills format.
 
-model-router is a "skill" (an instruction file) for AI coding assistants like **Claude Code** and **Codex**. Once installed, your assistant looks at each task you give it, judges how difficult it is, and hands it to the most cost-effective model that can do the job well:
+The idea: a typo fix doesn't need your best model. With this skill installed, the agent classifies each task (T0–T3) and hands it to a cheaper model tier when that's enough. Hard tasks still go to the strong models. You work exactly as before; the routing happens on its own, and your plan quota drains slower because trivial work stops burning top-tier tokens.
 
-- Fixing a typo? → a small, fast, cheap model (e.g. Haiku)
-- Adding a small feature? → a mid-tier model (e.g. Sonnet)
-- Debugging something gnarly across many files? → a top-tier model with deep reasoning (e.g. Opus)
+## Requirements
 
-You keep working exactly as before — just give your assistant tasks in plain language. The routing happens automatically, and your subscription quota lasts longer because top-tier tokens are no longer spent on trivial work.
+- Claude Code and/or Codex CLI, installed and logged in
+- git
+- Node.js 18+ (only for the optional consultation script)
 
-## What you need
+Nothing else. No server, no daemon — it's a set of instruction and config files.
 
-- **Claude Code** and/or **Codex CLI** installed and logged in (either one is fine; both work together)
-- **git** (to download this repository)
-- **Node.js 18+** — only needed for the optional "second opinion" feature described below
-
-No servers, no databases, no background processes. This is just instruction files plus a few small config files.
-
-## Install (2 commands)
-
-Open your terminal and run:
+## Install
 
 ```bash
 git clone https://github.com/Renga154/model-router.git ~/.agents/skills/model-router
 bash ~/.agents/skills/model-router/install/install.sh
 ```
 
-What these do:
+The first command puts the skill in `~/.agents/skills/`, the shared path that skill-aware tools read. The script then links the skill for Claude Code and Codex, adds three tier agents to `~/.claude/agents/`, and adds three tier profiles to `~/.codex/` (skipped if you don't use Codex). It never overwrites existing files; running it twice is fine.
 
-1. **`git clone ...`** downloads this repository into `~/.agents/skills/model-router` — the standard folder where skill-compatible AI tools look for skills.
-2. **`install.sh`** wires everything up:
-   - links the skill so both Claude Code and Codex can find it,
-   - adds three "tier agents" for Claude Code (small/medium/large executors),
-   - adds three "tier profiles" for Codex (skipped automatically if you don't use Codex).
+Takes effect in new sessions only — running sessions won't pick it up.
 
-The installer is safe to run multiple times and **never overwrites files you already have** — if something exists, it skips it and tells you.
+Claude apps (claude.ai / desktop): zip this folder and upload it under Settings → Capabilities → Skills. The apps can't switch models per task, so there the rubric only affects how much thinking a task gets.
 
-Then open a **new** Claude Code or Codex session (existing sessions won't see it), and you're done.
+## How routing works
 
-**Using the Claude apps (claude.ai / desktop) instead of the CLI?** Compress this folder into a zip and upload it at **Settings → Capabilities → Skills**. The app can't switch models per task, but the skill still helps it decide when to think deeply and when to answer quickly.
-
-## How it works
-
-The skill teaches your assistant a 4-level difficulty scale and where to send each level:
-
-| Tier | Typical tasks | Claude Code uses | Codex uses |
+| Tier | Typical tasks | Claude Code | Codex |
 |---|---|---|---|
-| **T0 Lite** | Typo fixes, renames, boilerplate, "what's in this file?" | Haiku, low effort | small model, low effort |
-| **T1 Standard** | Clear bug fixes, small features, adding tests | Sonnet, medium effort | mid model, medium effort |
-| **T2 Deep** | Multi-file changes, hard debugging, performance | Opus, high effort | large model, max effort |
-| **T3 Frontier** | Architecture decisions, vague/ambiguous requirements | the main session itself, thinking at full depth | your default setup |
+| T0 Lite | typo fixes, renames, boilerplate, file lookups | Haiku / low | small model / low |
+| T1 Standard | scoped bug fixes, small features, tests | Sonnet / medium | mid model / medium |
+| T2 Deep | multi-file changes, hard debugging, performance | Opus / high | large model / xhigh |
+| T3 Frontier | architecture, ambiguous requirements | main session, full depth | your default |
 
-Built-in safety rails:
+Rules baked into the skill:
 
-- **When unsure, it rounds up** to the stronger tier — quality is never sacrificed to save money.
-- **If a cheap model gets stuck**, it reports back honestly (`ESCALATE`) and the task is retried one tier up, once. If that fails too, the main assistant takes over itself.
-- **Anything touching security, logins, or payments** always goes to T2 or above.
-- **If you name a model yourself** ("do this with Opus"), your choice always wins.
+- unsure → one tier up
+- a delegate that's out of its depth replies `ESCALATE` instead of pushing through; the task is retried one tier higher, once, then the main agent takes over
+- anything touching security, auth, or billing goes to T2 minimum
+- if you name a model yourself, that wins
 
-At the end of each task, the assistant tells you in one line which tier/model did the work.
+Each task ends with a one-line note saying which tier ran it.
 
-## Make it always-on (recommended)
+## Always-on
 
-You do **not** need to type `/model-router` before every request:
+You don't have to type `/model-router` each time. Once the skill triggers in a chat, it stays active for that chat. To have it on from the first message of every session, add one line to your global instructions:
 
-- **Once per chat is enough.** After the skill activates once in a conversation (explicitly, or because the assistant recognized a matching task), it stays active for every following request in that same chat.
-- **Better: make it automatic in every chat.** Add one line to your assistant's global instruction file, and every new session routes from the very first message:
+`~/.claude/CLAUDE.md` (Claude Code — create the file if it doesn't exist):
 
-  For Claude Code, add to `~/.claude/CLAUDE.md` (create the file if it doesn't exist):
+```markdown
+- Before starting any implementation/fix/debugging task, classify its difficulty (T0–T3) with the model-router skill and delegate to the matching tier agent (route-lite / route-std / route-deep). An explicit model choice from the user always wins.
+```
 
-  ```markdown
-  - Before starting any implementation/fix/debugging task, classify its difficulty (T0–T3) with the model-router skill and delegate to the matching tier agent (route-lite / route-std / route-deep). An explicit model choice from the user always wins.
-  ```
+`~/.codex/AGENTS.md` (Codex):
 
-  For Codex, add to `~/.codex/AGENTS.md`:
+```markdown
+- Before starting any implementation/fix/debugging task, classify its difficulty (T0–T3) using the model-router skill (~/.agents/skills/model-router/SKILL.md) and route accordingly: switch tiers via /model or delegate with `codex exec --profile lite|std|deep`. An explicit model choice from the user always wins.
+```
 
-  ```markdown
-  - Before starting any implementation/fix/debugging task, classify its difficulty (T0–T3) using the model-router skill (~/.agents/skills/model-router/SKILL.md) and route accordingly: switch tiers via /model or delegate with `codex exec --profile lite|std|deep`. An explicit model choice from the user always wins.
-  ```
+Without the line, the skill still triggers when the agent matches a task against its description — just not deterministically.
 
-## Who gets billed for what?
+## Billing
 
-**Short answer: your existing subscriptions do almost everything. No new costs unless you opt in to one optional feature.**
-
-| Feature | Which service runs it | Who pays |
+| Feature | Runs on | Paid by |
 |---|---|---|
-| Claude Code routing (Haiku/Sonnet/Opus tiers) | Anthropic, through your normal Claude Code login | Your existing Claude subscription (or API key) — same as your everyday usage |
-| Codex routing (lite/std/deep profiles) | OpenAI, through your normal Codex login | Your existing ChatGPT subscription (or API key) — same as your everyday usage |
-| Optional: second opinions from Kimi / Qwen / DeepSeek | OpenRouter (a pay-as-you-go model marketplace) | Your own OpenRouter credits — **only if you choose to set this up** |
+| Claude Code tiers | Anthropic models, your normal Claude Code login | your existing Claude subscription or API key |
+| Codex tiers | OpenAI models, your normal Codex login | your existing ChatGPT subscription or API key |
+| Consultation script (optional) | Kimi / Qwen / DeepSeek via OpenRouter | your own OpenRouter credits, if you set them up |
 
-Routing doesn't open a new billing channel for Claude/OpenAI work — it actually stretches your plan further, because easy tasks stop consuming expensive top-tier tokens. If you never touch the OpenRouter feature, nothing ever leaves the providers you already use.
+Delegation goes through the same logins you already use, so it consumes the subscription you already pay for — at cheaper tiers than usual. OpenRouter only enters the picture for the optional feature below, and only if you add a key.
 
-## Optional: second opinions from other AI models (BYOK)
+## Cross-model consultation (optional, BYOK)
 
-For hard design questions, it can help to ask a completely different AI family ("would Kimi or Qwen approach this differently?"). The included script `scripts/consult.mjs` does this through [OpenRouter](https://openrouter.ai), a service that gives access to many AI models with a single API key.
+`scripts/consult.mjs` asks a model outside the Claude/OpenAI families (Kimi, Qwen, DeepSeek) for a second opinion on design questions, via [OpenRouter](https://openrouter.ai).
 
-**BYOK = Bring Your Own Key.** This repository contains no API keys and never will. If you want this feature, you create your own key:
+There is no key in this repo. To use the feature, bring your own:
 
-1. Sign up at [openrouter.ai](https://openrouter.ai) and create a key at **[openrouter.ai/settings/keys](https://openrouter.ai/settings/keys)** (keys look like `sk-or-...`).
-2. Buy a small amount of prepaid credits (about $5 goes a long way — a typical consultation costs well under $0.01).
-3. Tell your computer about the key by adding one line to your shell profile (`~/.zshrc` on macOS):
+1. Create a key at [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys) (`sk-or-...`).
+2. Add prepaid credits — a few dollars is plenty; a consultation usually costs under a cent.
+3. Put the key in your shell profile (`~/.zshrc` on macOS), then restart the terminal:
 
    ```bash
    export OPENROUTER_API_KEY=sk-or-your-key-here
    ```
 
-   Then restart your terminal (or run `source ~/.zshrc`).
-
-**If you skip all of this, everything else still works.** Without a key the script runs in "dry-run" mode: it shows you what it *would* send, sends nothing, and exits cleanly. The key is read from your environment at the moment of use — it is never written to disk or logged.
-
-Try it:
+No key → the script prints the request it would have sent and exits cleanly. Everything else in this repo works without it. The key is read from the environment per call and is never written to disk or logged.
 
 ```bash
 echo "What are the pitfalls of this retry design?" | node ~/.agents/skills/model-router/scripts/consult.mjs
-node ~/.agents/skills/model-router/scripts/consult.mjs --models qwen   # list available model IDs (works without a key)
+node ~/.agents/skills/model-router/scripts/consult.mjs --models qwen   # list model IDs, no key needed
 ```
 
-## Customize
+## Customizing
 
-All routing decisions flow through one table: [`references/routing.md`](references/routing.md). Want different models or effort levels? Edit that table, plus the file it points to:
+The routing policy is one table: [`references/routing.md`](references/routing.md). Edit it, plus the files it points to:
 
-- Claude Code tiers: the `model:` / `effort:` lines in `~/.claude/agents/route-*.md`
+- Claude Code tiers: `model:` / `effort:` in `~/.claude/agents/route-*.md`
 - Codex tiers: `~/.codex/lite.config.toml`, `std.config.toml`, `deep.config.toml`
 
-Note for Codex users: which model names are accepted depends on your CLI version and account type (ChatGPT subscription vs API key). If a profile fails with "model not supported", just edit the profile file to a model you have — the error appears immediately and costs nothing.
+Codex note: valid model IDs depend on your CLI version and account type. If a profile fails with "model not supported", edit it to a model you have. The error is immediate and free.
 
 ## Uninstall
 
 ```bash
-rm ~/.claude/skills/model-router ~/.agents/skills/model-router   # remove links (or the clone itself)
+rm ~/.claude/skills/model-router ~/.agents/skills/model-router
 rm ~/.claude/agents/route-lite.md ~/.claude/agents/route-std.md ~/.claude/agents/route-deep.md
 rm ~/.codex/lite.config.toml ~/.codex/std.config.toml ~/.codex/deep.config.toml
 ```
 
-Also delete any lines you added to `~/.claude/CLAUDE.md` / `~/.codex/AGENTS.md`.
+Plus any lines you added to `~/.claude/CLAUDE.md` / `~/.codex/AGENTS.md`.
 
 ## FAQ
 
-**Q. Does this cost extra money?**
-No. Claude/Codex routing uses your existing subscriptions, at cheaper tiers than you'd otherwise burn. The only optional paid element is OpenRouter, which you set up yourself only if you want cross-model second opinions.
+**Does this cost extra?**
+No. Claude/Codex routing stays inside the subscriptions you already have. The only potentially paid part is the OpenRouter consultation, which is opt-in.
 
-**Q. Is my API key safe?**
-The repository ships no keys, and the consultation script only reads your key from an environment variable at call time — it never stores or logs it. `.gitignore` also blocks `.env` and `*.key` files from ever being committed.
+**Is the key handling safe?**
+The repo ships no keys. The script reads yours from an environment variable at call time and doesn't store or log it. `.gitignore` blocks `.env` and `*.key` as a backstop.
 
-**Q. Will cheap models produce worse results?**
-The rubric only sends genuinely trivial work to small models, rounds up whenever unsure, and automatically escalates if a small model struggles. Hard tasks always get strong models.
+**Do cheap models hurt quality?**
+Only genuinely trivial work goes to the small tiers. Anything uncertain gets rounded up, and a struggling delegate escalates automatically.
 
-**Q. My assistant didn't route a task — why?**
-Skills activate when the assistant matches your request against the skill description; that matching is not 100% deterministic. Add the one-line global instruction from "Make it always-on" above to make it fire every time, or type `/model-router` once at the start of a chat.
+**A task didn't get routed.**
+Description-based triggering isn't deterministic. Add the global one-liner from "Always-on", or type `/model-router` once at the start of a chat.
 
-## Repository layout
+## Layout
 
 ```
-SKILL.md                  # the skill itself: difficulty rubric + routing procedure
+SKILL.md                  # the skill: difficulty rubric + routing procedure
 references/routing.md     # tier → model/effort table (single source of truth)
 references/platforms.md   # per-platform delegation mechanics
-scripts/consult.mjs       # optional OpenRouter consultation script (zero-dep, BYOK, dry-runs without a key)
+scripts/consult.mjs       # optional OpenRouter consultation (zero-dep, BYOK, dry-runs without a key)
 install/install.sh        # idempotent installer
-install/agents/           # Claude Code tier agents (route-lite / route-std / route-deep)
-install/codex/            # Codex tier profiles (lite / std / deep)
+install/agents/           # Claude Code tier agents
+install/codex/            # Codex tier profiles
 ```
 
 ## License
