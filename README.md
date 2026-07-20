@@ -25,7 +25,22 @@ The first command puts the skill in `~/.agents/skills/`, the shared path that sk
 
 Takes effect in new sessions only — running sessions won't pick it up.
 
-Claude apps (claude.ai / desktop): zip this folder and upload it under Settings → Capabilities → Skills. The apps can't switch models per task, so there the rubric only affects how much thinking a task gets.
+Claude apps (claude.ai / desktop): zip this folder — excluding `.git` — and upload it under Settings → Capabilities → Skills. The apps can't switch models per task, so there the rubric only affects how much thinking a task gets.
+
+```bash
+cd ~/.agents/skills && zip -r model-router.zip model-router -x "model-router/.git/*"
+```
+
+### Project-level install
+
+To set this up inside one repository instead of your home directory — useful for sharing with teammates via git:
+
+```bash
+git clone https://github.com/Renga154/model-router.git /tmp/model-router
+bash /tmp/model-router/install/install.sh --project /path/to/your/project
+```
+
+This copies real files (no symlinks) into the project: the skill goes to `.agents/skills/model-router/` (read by Codex) and `.claude/skills/model-router/` (read by Claude Code), the tier agents to `.claude/agents/`. Commit them and everyone who clones the project gets the routing. Codex tier profiles stay per-user in `~/.codex`. To update later, delete the copied folders and re-run.
 
 ## How routing works
 
@@ -106,9 +121,17 @@ Codex note: valid model IDs depend on your CLI version and account type. If a pr
 ## Uninstall
 
 ```bash
-rm ~/.claude/skills/model-router ~/.agents/skills/model-router
-rm ~/.claude/agents/route-lite.md ~/.claude/agents/route-std.md ~/.claude/agents/route-deep.md
-rm ~/.codex/lite.config.toml ~/.codex/std.config.toml ~/.codex/deep.config.toml
+rm -f  ~/.claude/skills/model-router          # symlink
+rm -rf ~/.agents/skills/model-router          # the cloned repo (directory, so -r is needed)
+rm -f  ~/.claude/agents/route-lite.md ~/.claude/agents/route-std.md ~/.claude/agents/route-deep.md
+rm -f  ~/.codex/lite.config.toml ~/.codex/std.config.toml ~/.codex/deep.config.toml
+```
+
+For a project-level install, remove the copied folders from the project instead:
+
+```bash
+rm -rf .agents/skills/model-router .claude/skills/model-router
+rm -f  .claude/agents/route-lite.md .claude/agents/route-std.md .claude/agents/route-deep.md
 ```
 
 Plus any lines you added to `~/.claude/CLAUDE.md` / `~/.codex/AGENTS.md`.

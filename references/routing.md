@@ -11,7 +11,7 @@ Single source of truth for tier → delegation target. To customize models or ef
 | T2 Deep | subagent `route-deep` | opus / high |
 | T3 Frontier | main loop handles it | session model / max effort |
 
-Agent definitions: `~/.claude/agents/route-{lite,std,deep}.md` (edit their frontmatter to change model/effort). Installed by `install/install.sh`.
+Agent definitions: `~/.claude/agents/route-{lite,std,deep}.md`, or `<project>/.claude/agents/` for project-level installs (edit their frontmatter to change model/effort). Installed by `install/install.sh`.
 
 ## Codex
 

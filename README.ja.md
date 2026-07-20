@@ -25,7 +25,22 @@ bash ~/.agents/skills/model-router/install/install.sh
 
 反映は新しいセッションからです。起動中のセッションには効きません。
 
-アプリ版 Claude(claude.ai / デスクトップ)の場合は、このフォルダを zip にして Settings → Capabilities → Skills からアップロードしてください。アプリ版はタスクごとのモデル切替ができないので、思考をどこまで深くするかの判断だけに使われます。
+アプリ版 Claude(claude.ai / デスクトップ)の場合は、このフォルダを `.git` を除いて zip にし、Settings → Capabilities → Skills からアップロードしてください。アプリ版はタスクごとのモデル切替ができないので、思考をどこまで深くするかの判断だけに使われます。
+
+```bash
+cd ~/.agents/skills && zip -r model-router.zip model-router -x "model-router/.git/*"
+```
+
+### プロジェクト配下へのインストール
+
+ホームディレクトリではなく特定のリポジトリの中に入れることもできます。git 経由でチームに配布したい場合はこちらが便利です:
+
+```bash
+git clone https://github.com/Renga154/model-router.git /tmp/model-router
+bash /tmp/model-router/install/install.sh --project /path/to/your/project
+```
+
+プロジェクト内に実ファイルがコピーされます(symlink は使いません)。スキル本体は `.agents/skills/model-router/`(Codex が読む)と `.claude/skills/model-router/`(Claude Code が読む)、ティアエージェントは `.claude/agents/` に入ります。これらをコミットすれば、リポジトリを clone した全員に振り分けが効きます。Codex のプロファイルはユーザー単位の設定なので従来どおり `~/.codex` です。更新したいときは、コピーされたフォルダを消して再実行してください。
 
 ## 振り分けの仕組み
 
@@ -106,9 +121,17 @@ Codex の補足: 使えるモデル名は CLI のバージョンとアカウン�
 ## アンインストール
 
 ```bash
-rm ~/.claude/skills/model-router ~/.agents/skills/model-router
-rm ~/.claude/agents/route-lite.md ~/.claude/agents/route-std.md ~/.claude/agents/route-deep.md
-rm ~/.codex/lite.config.toml ~/.codex/std.config.toml ~/.codex/deep.config.toml
+rm -f  ~/.claude/skills/model-router          # symlink
+rm -rf ~/.agents/skills/model-router          # clone した本体(ディレクトリなので -r が必要)
+rm -f  ~/.claude/agents/route-lite.md ~/.claude/agents/route-std.md ~/.claude/agents/route-deep.md
+rm -f  ~/.codex/lite.config.toml ~/.codex/std.config.toml ~/.codex/deep.config.toml
+```
+
+プロジェクト配下にインストールした場合は、プロジェクト内のコピーを消してください:
+
+```bash
+rm -rf .agents/skills/model-router .claude/skills/model-router
+rm -f  .claude/agents/route-lite.md .claude/agents/route-std.md .claude/agents/route-deep.md
 ```
 
 `~/.claude/CLAUDE.md` / `~/.codex/AGENTS.md` に足した行があれば、それも消してください。
